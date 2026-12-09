@@ -1,17 +1,17 @@
 import { useEffect, useState } from 'react'
 import Nav from './components/Nav'
-import Bay from './components/Bay'
+import Studio from './components/Studio'
 import Packages from './components/Packages'
 import Visit from './components/Visit'
 import Faq from './components/Faq'
 import Footer from './components/Footer'
 import { initSmoothScroll } from './lib/smooth'
 
-const readTheme = () => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
-const THEME_COLOUR = { light: '#f1f3f4', dark: '#0b0d11' }
+const readTheme = () => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark')
+const THEME_COLOUR = { light: '#eef0f3', dark: '#07080a' }
 
 export default function App() {
-  const [theme, setTheme] = useState('light')
+  const [theme, setTheme] = useState('dark')
   const [mounted, setMounted] = useState(false)
   const [size, setSize] = useState('hatch')
 
@@ -37,7 +37,7 @@ export default function App() {
     <>
       <Nav onToggleTheme={toggleTheme} theme={mounted ? theme : null} />
       <main id="main">
-        <Bay theme={theme} mounted={mounted} />
+        <Studio theme={theme} mounted={mounted} />
         <Packages size={size} setSize={setSize} />
         <Visit />
         <Faq />

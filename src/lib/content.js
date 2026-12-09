@@ -5,13 +5,13 @@ export const SITE_URL = (
   'https://www.example.com'
 ).replace(/\/$/, '')
 
-export const LAST_UPDATED = '2026-12-02'
+export const LAST_UPDATED = '2026-12-09'
 
 export const SHOP = {
   name: 'Sheen Lab',
   legalName: 'Sheen Lab Detailing LLP',
   summary:
-    'Sheen Lab is a car detailing studio in HSR Layout, Bengaluru. We do paint correction, ceramic and graphene coatings, and interior detailing in an enclosed, dust-controlled bay with infrared curing. A 2-year ceramic coating starts at ₹24,999 for a hatchback, including a one-stage polish.',
+    'Sheen Lab is a car detailing and modification studio in HSR Layout, Bengaluru. We do paint correction, ceramic and graphene coatings, wraps, lighting, interiors, wheels and exhausts in an enclosed, dust-controlled bay. A 2-year ceramic coating starts at ₹24,999 for a hatchback, including a one-stage polish.',
   street: '1187, 24th Main Road, Sector 2, HSR Layout',
   city: 'Bengaluru',
   region: 'Karnataka',

@@ -1,0 +1,419 @@
+import { lazy, Suspense, useEffect, useReducer, useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
+import {
+  ACCENTS,
+  AMBIENT_COLOURS,
+  CALIPERS,
+  COATINGS,
+  DEFAULT_BUILD,
+  EXHAUSTS,
+  FINISHES,
+  FITTINGS,
+  GLOW_COLOURS,
+  HEADLIGHTS,
+  PAINTS,
+  RIMS,
+  SCREENS,
+  SEATS,
+  STANCES,
+  STICKERS,
+  STICKER_COLOURS,
+  TINTS,
+  TYRES,
+  WHEEL_SIZES,
+  lineItems,
+  total,
+} from '../lib/garage'
+import { SHOP, inr } from '../lib/content'
+import { rev } from '../lib/engine'
+import SceneBoundary from './SceneBoundary'
+
+const Garage = lazy(() => import('../three/Garage'))
+const ease = [0.23, 1, 0.32, 1]
+
+const TABS = [
+  { id: 'paint', label: 'Paint', view: 'front' },
+  { id: 'stickers', label: 'Stickers', view: 'side' },
+  { id: 'lights', label: 'Lights', view: 'lights' },
+  { id: 'fittings', label: 'Fittings', view: 'rear' },
+  { id: 'interior', label: 'Interior', view: 'interior' },
+  { id: 'screen', label: 'LED screen', view: 'interior' },
+  { id: 'wheels', label: 'Tyres & wheels', view: 'wheel' },
+  { id: 'exhaust', label: 'Silencer', view: 'exhaust' },
+]
+const VIEW_BUTTONS = [
+  ['front', 'Front'],
+  ['side', 'Side'],
+  ['rear', 'Rear'],
+  ['top', 'Top'],
+  ['interior', 'Inside'],
+]
+
+function reducer(state, a) {
+  if (a.reset) return DEFAULT_BUILD
+  if (a.toggle) {
+    const list = state[a.toggle]
+    return { ...state, [a.toggle]: list.includes(a.id) ? list.filter((x) => x !== a.id) : [...list, a.id] }
+  }
+  return { ...state, ...a }
+}
+
+/* ---------- small controls ---------- */
+const Group = ({ title, hint, children }) => (
+  <fieldset className="opt">
+    <legend className="opt__title">
+      {title}
+      {hint && <span className="opt__hint">{hint}</span>}
+    </legend>
+    {children}
+  </fieldset>
+)
+
+const Swatches = ({ name, list, value, onPick, label = (c) => c, custom }) => (
+  <div className="swatches">
+    {list.map((c) => {
+      const hex = typeof c === 'string' ? c : c.hex
+      const id = typeof c === 'string' ? c : c.id
+      return (
+        <label key={id} className="swatch" title={label(c)}>
+          <input type="radio" name={name} checked={value === id} onChange={() => onPick(c)} />
+          <span style={{ '--c': hex }} />
+          <span className="sr-only">{label(c)}</span>
+        </label>
+      )
+    })}
+    {custom && (
+      <label className="swatch swatch--custom" title="Pick any colour">
+        <input type="color" value={custom.value} onChange={(e) => custom.onChange(e.target.value)} />
+        <span style={{ '--c': custom.value }} />
+        <span className="sr-only">Custom colour</span>
+      </label>
+    )}
+  </div>
+)
+
+const Choice = ({ name, list, value, onPick, cols = 2 }) => (
+  <div className="choices" style={{ '--cols': cols }}>
+    {list.map((o) => (
+      <label key={o.id} className="choice">
+        <input type="radio" name={name} checked={value === o.id} onChange={() => onPick(o.id)} />
+        <span className="choice__body">
+          <span className="choice__name">{o.name}</span>
+          <span className="choice__meta">{o.note ? o.note : o.price ? `+${inr(o.price)}` : 'Included'}</span>
+        </span>
+      </label>
+    ))}
+  </div>
+)
+
+const Toggle = ({ label, meta, checked, onChange }) => (
+  <label className="toggle">
+    <span>
+      <span className="toggle__label">{label}</span>
+      {meta && <span className="toggle__meta">{meta}</span>}
+    </span>
+    <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+    <span className="toggle__track" aria-hidden="true" />
+  </label>
+)
+
+/* ---------- the tabs ---------- */
+function Options({ tab, b, set }) {
+  switch (tab) {
+    case 'paint':
+      return (
+        <>
+          <Group title="Body colour" hint={PAINTS.find((p) => p.hex === b.paint)?.name || 'Custom shade'}>
+            <Swatches
+              name="paint"
+              list={PAINTS}
+              value={b.paintId}
+              label={(p) => p.name}
+              onPick={(p) => set({ paint: p.hex, paintId: p.id })}
+              custom={{ value: b.paint, onChange: (hex) => set({ paint: hex, paintId: 'custom' }) }}
+            />
+          </Group>
+          <Group title="Finish">
+            <Choice name="finish" list={FINISHES} value={b.finish} onPick={(finish) => set({ finish })} cols={3} />
+          </Group>
+          <Group title="Ceramic coating" hint="Watch the reflections sharpen">
+            <Choice name="coating" list={COATINGS} value={b.coating} onPick={(coating) => set({ coating })} />
+          </Group>
+          <Group title="Roof, mirrors & lower trims">
+            <Choice name="accent" list={ACCENTS} value={b.accent} onPick={(accent) => set({ accent })} />
+          </Group>
+        </>
+      )
+    case 'stickers':
+      return (
+        <>
+          <Group title="Stickers & graphics" hint="Pick any">
+            <div className="checks">
+              {STICKERS.map((s) => (
+                <label key={s.id} className="check">
+                  <input type="checkbox" checked={b.stickers.includes(s.id)} onChange={() => set({ toggle: 'stickers', id: s.id })} />
+                  <span className="check__box" aria-hidden="true" />
+                  <span className="check__name">{s.name}</span>
+                  <span className="check__price">+{inr(s.price)}</span>
+                </label>
+              ))}
+            </div>
+          </Group>
+          <Group title="Sticker colour">
+            <Swatches name="stc" list={STICKER_COLOURS} value={b.stickerColour} onPick={(c) => set({ stickerColour: c })} custom={{ value: b.stickerColour, onChange: (c) => set({ stickerColour: c }) }} />
+          </Group>
+          <div className="fields">
+            <label className="field">
+              <span>Your text</span>
+              <input value={b.stickerText} maxLength={18} onChange={(e) => set({ stickerText: e.target.value.toUpperCase(), stickers: b.stickers.includes('text') ? b.stickers : [...b.stickers, 'text'] })} />
+            </label>
+            <label className="field field--short">
+              <span>Number</span>
+              <input value={b.raceNumber} inputMode="numeric" maxLength={3} onChange={(e) => set({ raceNumber: e.target.value.replace(/\D/g, ''), stickers: b.stickers.includes('number') ? b.stickers : [...b.stickers, 'number'] })} />
+            </label>
+          </div>
+        </>
+      )
+    case 'lights':
+      return (
+        <>
+          <Toggle label="Headlights & tail lights" meta="Switch them on to see the beam" checked={b.headlights} onChange={(headlights) => set({ headlights })} />
+          <Group title="Headlight bulbs">
+            <Choice name="head" list={HEADLIGHTS} value={b.headColour} onPick={(headColour) => set({ headColour, headlights: true })} />
+          </Group>
+          <Toggle label="Underglow kit" meta={`+${inr(16000)}`} checked={b.underglow} onChange={(underglow) => set({ underglow })} />
+          <Group title="Underglow colour">
+            <Swatches name="glow" list={GLOW_COLOURS} value={b.glowColour} onPick={(c) => set({ glowColour: c, underglow: true })} custom={{ value: b.glowColour, onChange: (c) => set({ glowColour: c, underglow: true }) }} />
+          </Group>
+          <Toggle label="Roof LED light bar" meta={`+${inr(22000)}`} checked={b.lightbar} onChange={(lightbar) => set({ lightbar })} />
+          <Toggle label="Smoked tail lights" meta={`+${inr(7500)}`} checked={b.smokedTail} onChange={(smokedTail) => set({ smokedTail })} />
+        </>
+      )
+    case 'fittings':
+      return (
+        <>
+          <Group title="Body kit" hint="Carbon fibre">
+            <div className="checks">
+              {FITTINGS.map((s) => (
+                <label key={s.id} className="check">
+                  <input type="checkbox" checked={b.fittings.includes(s.id)} onChange={() => set({ toggle: 'fittings', id: s.id })} />
+                  <span className="check__box" aria-hidden="true" />
+                  <span className="check__name">{s.name}</span>
+                  <span className="check__price">+{inr(s.price)}</span>
+                </label>
+              ))}
+            </div>
+          </Group>
+          <Group title="Window film">
+            <Choice name="tint" list={TINTS.map((t) => ({ ...t, id: t.id }))} value={b.tint} onPick={(tint) => set({ tint })} />
+          </Group>
+          <Group title="Suspension">
+            <Choice name="stance" list={STANCES} value={b.stance} onPick={(stance) => set({ stance })} cols={3} />
+          </Group>
+        </>
+      )
+    case 'interior':
+      return (
+        <>
+          <Group title="Upholstery" hint={SEATS.find((s) => s.id === b.seats)?.name}>
+            <Swatches name="seats" list={SEATS} value={b.seats} label={(s) => s.name} onPick={(s) => set({ seats: s.id })} />
+          </Group>
+          <Toggle label="Ambient lighting" meta={`64 colours · +${inr(14000)}`} checked={b.ambient} onChange={(ambient) => set({ ambient })} />
+          <Group title="Ambient colour">
+            <Swatches name="amb" list={AMBIENT_COLOURS} value={b.ambientColour} onPick={(c) => set({ ambientColour: c, ambient: true })} custom={{ value: b.ambientColour, onChange: (c) => set({ ambientColour: c, ambient: true }) }} />
+          </Group>
+          <Toggle label="7D leather floor mats" meta={`+${inr(5500)}`} checked={b.mats} onChange={(mats) => set({ mats })} />
+        </>
+      )
+    case 'screen':
+      return (
+        <>
+          <Group title="12.3-inch touchscreen" hint="Wireless CarPlay & Android Auto">
+            <Choice name="screen" list={SCREENS} value={b.screen} onPick={(screen) => set({ screen })} />
+          </Group>
+          <Toggle label="Rear LED message board" meta={`Scrolling text · +${inr(15000)}`} checked={b.led} onChange={(led) => set({ led })} />
+          <label className="field">
+            <span>Board message</span>
+            <input value={b.ledText} maxLength={32} onChange={(e) => set({ ledText: e.target.value.toUpperCase(), led: true })} />
+          </label>
+        </>
+      )
+    case 'wheels':
+      return (
+        <>
+          <Group title="Rims" hint={RIMS.find((r) => r.id === b.rims)?.name}>
+            <Swatches name="rims" list={RIMS} value={b.rims} label={(r) => r.name} onPick={(r) => set({ rims: r.id })} />
+          </Group>
+          <Group title="Wheel size">
+            <Choice name="ws" list={WHEEL_SIZES} value={b.wheelSize} onPick={(wheelSize) => set({ wheelSize })} cols={3} />
+          </Group>
+          <Group title="Tyres">
+            <Choice name="tyre" list={TYRES} value={b.tyre} onPick={(tyre) => set({ tyre })} />
+          </Group>
+          <Group title="Brake calipers">
+            <Swatches name="cal" list={CALIPERS} value={b.caliper} onPick={(c) => set({ caliper: c })} />
+          </Group>
+        </>
+      )
+    case 'exhaust':
+      return (
+        <Group title="Silencer & tips" hint="Press Rev to hear it">
+          <Choice name="ex" list={EXHAUSTS} value={b.exhaust} onPick={(exhaust) => set({ exhaust })} cols={1} />
+        </Group>
+      )
+    default:
+      return null
+  }
+}
+
+/* ---------- loader shown while the model streams in ---------- */
+function Loading() {
+  return (
+    <div className="studio__loading" role="status">
+      <span className="spinner" aria-hidden="true" />
+      Loading the car
+    </div>
+  )
+}
+
+export default function Studio({ theme, mounted }) {
+  const [b, set] = useReducer(reducer, DEFAULT_BUILD)
+  const [tab, setTab] = useState('paint')
+  const [view, setViewRaw] = useState({ id: 'front', n: 0 })
+  const setView = (id) => setViewRaw((v) => ({ id, n: v.n + 1 }))
+  const [doors, setDoors] = useState(false)
+  const [spin, setSpin] = useState(true)
+  const [revving, setRevving] = useState(false)
+  const [summary, setSummary] = useState(false)
+  const [active, setActive] = useState(true)
+  const ref = useRef()
+  if (import.meta.env.DEV && typeof window !== 'undefined') window.__studio = { set, setView, setDoors, setSpin, doRev: () => doRevRef.current() }
+  const doRevRef = useRef()
+
+  useEffect(() => {
+    const io = new IntersectionObserver(([e]) => setActive(e.isIntersecting), { rootMargin: '120px' })
+    io.observe(ref.current)
+    return () => io.disconnect()
+  }, [])
+
+  const pickTab = (t) => {
+    setTab(t.id)
+    setView(t.view)
+    if (t.id === 'interior' || t.id === 'screen') setDoors(true)
+  }
+  const doRev = () => {
+    if (revving) return
+    const ms = rev(b.exhaust)
+    if (view.id !== 'interior') setView('exhaust')
+    setRevving(true)
+    setTimeout(() => setRevving(false), Math.max(ms, 1200))
+  }
+
+  doRevRef.current = doRev
+  const items = lineItems(b)
+  const sum = total(b)
+  const msg = encodeURIComponent(`Hi ${SHOP.name}, I'd like a quote for this build:\n${items.map((i) => `• ${i.k}: ${i.v}`).join('\n')}\nEstimate: ${inr(sum)}`)
+
+  return (
+    <section id="top" className="studio" aria-labelledby="studio-title">
+      <div className="studio__head">
+        <p className="eyebrow">Sheen Lab · HSR Layout, Bengaluru</p>
+        <h1 id="studio-title" className="h1">
+          Build it. Coat it. <em>Drive it.</em>
+        </h1>
+        <p className="summary">{SHOP.summary}</p>
+      </div>
+
+      <div className="studio__body" ref={ref}>
+        <div className="stage">
+          {mounted && (
+            <SceneBoundary>
+              <Suspense fallback={<Loading />}>
+                <Garage build={b} view={view.id} viewTick={view.n} doors={doors} revving={revving} theme={theme} active={active} autoRotate={spin} />
+              </Suspense>
+            </SceneBoundary>
+          )}
+          {!mounted && <Loading />}
+
+          <div className="stage__top">
+            <div className="views" role="group" aria-label="Camera">
+              {VIEW_BUTTONS.map(([id, l]) => (
+                <button key={id} className="chip" aria-pressed={view.id === id} onClick={() => setView(id)}>
+                  {l}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="stage__bottom">
+            <button className="chip" aria-pressed={doors} onClick={() => setDoors((d) => !d)}>
+              {doors ? 'Close doors' : 'Open doors'}
+            </button>
+            <button className="chip" aria-pressed={spin} onClick={() => setSpin((s) => !s)}>
+              Turntable
+            </button>
+            <button className="chip chip--rev" data-on={revving} onClick={doRev}>
+              <span className="rev__dot" aria-hidden="true" />
+              Rev engine
+            </button>
+          </div>
+          <p className="stage__hint">Drag to turn · scroll or pinch to zoom</p>
+        </div>
+
+        <aside className="panel" aria-label="Customise your car">
+          <div className="tabs" role="tablist" aria-label="Options">
+            {TABS.map((t) => (
+              <button key={t.id} role="tab" id={`tab-${t.id}`} aria-selected={tab === t.id} aria-controls="panel-body" className="tab" onClick={() => pickTab(t)}>
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="panel__body" id="panel-body" role="tabpanel" aria-labelledby={`tab-${tab}`}>
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={tab}
+                initial={{ opacity: 0, transform: 'translateY(6px)', filter: 'blur(2px)' }}
+                animate={{ opacity: 1, transform: 'translateY(0px)', filter: 'blur(0px)' }}
+                exit={{ opacity: 0, transition: { duration: 0.1 } }}
+                transition={{ duration: 0.2, ease }}
+                className="panel__inner"
+              >
+                <Options tab={tab} b={b} set={set} />
+              </motion.div>
+            </AnimatePresence>
+          </div>
+
+          <div className="panel__foot">
+            <button className="total" aria-expanded={summary} aria-controls="build-sheet" onClick={() => setSummary((s) => !s)}>
+              <span className="total__label">Your build · {items.length} items</span>
+              <span className="total__value">{inr(sum)}</span>
+              <span className="total__chev" aria-hidden="true" />
+            </button>
+            <div id="build-sheet" className="sheet" data-open={summary}>
+              <div>
+                <ul className="sheet__list">
+                  {items.map((i, n) => (
+                    <li key={`${i.k}${i.v}${n}`}>
+                      <span>
+                        <b>{i.k}</b> {i.v}
+                      </span>
+                      <span>{inr(i.p)}</span>
+                    </li>
+                  ))}
+                </ul>
+                <button className="link" onClick={() => set({ reset: true })}>
+                  Start over
+                </button>
+              </div>
+            </div>
+            <a className="btn btn--block" href={`https://wa.me/${SHOP.phone.replace(/\D/g, '')}?text=${msg}`} target="_blank" rel="noopener">
+              Book this build on WhatsApp
+            </a>
+            <p className="small">Estimate incl. GST and fitting. Final quote after we see the car.</p>
+          </div>
+        </aside>
+      </div>
+    </section>
+  )
+}

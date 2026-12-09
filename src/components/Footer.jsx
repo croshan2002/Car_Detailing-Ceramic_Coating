@@ -9,7 +9,11 @@ export default function Footer() {
         {SHOP.legalName}, {SHOP.street}, {SHOP.city}. Write to <a href={`mailto:${SHOP.email}`}>{SHOP.email}</a>
       </p>
       <p>
-        Page last updated <time dateTime={LAST_UPDATED}>{date}</time>. Concept page built with React Three Fiber, a GPU paint mask and Motion.
+        Page last updated <time dateTime={LAST_UPDATED}>{date}</time>. Prices in the build studio are estimates.
+      </p>
+      <p className="footer__credit">
+        3D car: “Car Concept” from the Khronos glTF Sample Assets, after a public-domain model by Unity Fan,{' '}
+        <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener">CC BY 4.0</a>. Logos removed.
       </p>
     </footer>
   )

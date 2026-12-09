@@ -13,8 +13,8 @@ const { SITE_URL, SHOP, HOURS, SIZES, PACKAGES, PROCESS, FAQ, LAST_UPDATED, pric
 )
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')
-const title = `${SHOP.name}: ceramic coating in HSR Layout, Bengaluru | Prices`
-const description = `Car detailing studio in HSR Layout, Bengaluru. Ceramic coating from ₹24,999 (2 years), 5-year ceramic and 7-year graphene, paint correction and infrared curing. Call ${SHOP.phoneDisplay}.`
+const title = `${SHOP.name}: ceramic coating & car modification in HSR Layout, Bengaluru`
+const description = `Build your car in 3D: paint, stickers, lights, body kit, interior, screens, wheels and silencers, then book it. Ceramic coating from ₹24,999 in HSR Layout, Bengaluru. Call ${SHOP.phoneDisplay}.`
 const ogImage = `${SITE_URL}/og.png`
 const biz = { '@id': `${SITE_URL}/#business` }
 
