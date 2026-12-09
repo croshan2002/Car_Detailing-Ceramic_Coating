@@ -287,6 +287,40 @@ export default function Studio({ theme, mounted }) {
   const [summary, setSummary] = useState(false)
   const [active, setActive] = useState(true)
   const ref = useRef()
+  const stageRef = useRef()
+  const [full, setFull] = useState(false)
+
+  // Fullscreen: the real Fullscreen API where it exists, a fixed overlay where it doesn't (iPhone Safari)
+  useEffect(() => {
+    const sync = () => setFull(document.fullscreenElement === stageRef.current || document.webkitFullscreenElement === stageRef.current)
+    document.addEventListener('fullscreenchange', sync)
+    document.addEventListener('webkitfullscreenchange', sync)
+    return () => {
+      document.removeEventListener('fullscreenchange', sync)
+      document.removeEventListener('webkitfullscreenchange', sync)
+    }
+  }, [])
+  useEffect(() => {
+    if (!full || document.fullscreenElement || document.webkitFullscreenElement) return
+    const esc = (e) => e.key === 'Escape' && setFull(false)
+    document.documentElement.classList.add('no-scroll')
+    window.addEventListener('keydown', esc)
+    return () => {
+      document.documentElement.classList.remove('no-scroll')
+      window.removeEventListener('keydown', esc)
+    }
+  }, [full])
+  const toggleFull = () => {
+    const el = stageRef.current
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      ;(document.exitFullscreen || document.webkitExitFullscreen).call(document)
+      return
+    }
+    if (full) return setFull(false)
+    const req = el.requestFullscreen || el.webkitRequestFullscreen
+    if (req) Promise.resolve(req.call(el)).catch(() => setFull(true))
+    else setFull(true)
+  }
   if (import.meta.env.DEV && typeof window !== 'undefined') window.__studio = { set, setView, setDoors, setSpin, doRev: () => doRevRef.current() }
   const doRevRef = useRef()
 
@@ -325,7 +359,7 @@ export default function Studio({ theme, mounted }) {
       </div>
 
       <div className="studio__body" ref={ref}>
-        <div className="stage">
+        <div className="stage" ref={stageRef} data-full={full}>
           {mounted && (
             <SceneBoundary>
               <Suspense fallback={<Loading />}>
@@ -343,6 +377,12 @@ export default function Studio({ theme, mounted }) {
                 </button>
               ))}
             </div>
+            <button className="chip chip--icon" aria-pressed={full} onClick={toggleFull} aria-label={full ? 'Exit full screen' : 'Full screen'} title={full ? 'Exit full screen (Esc)' : 'Full screen'}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                {full ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}
+              </svg>
+              <span className="chip__label">{full ? 'Exit' : 'Full screen'}</span>
+            </button>
           </div>
 
           <div className="stage__bottom">

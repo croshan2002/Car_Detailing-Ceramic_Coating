@@ -135,6 +135,7 @@ function prepare(scene) {
     floormat: floormat.mat,
     panelSides: panelSides.mat,
     head: head.mat,
+    glowMeshes: [...head.list, ...brake.list, ...signal.list],
     brake: brake.mat,
     signal: signal.mat,
     rim1: rim1.mat,
@@ -297,6 +298,20 @@ function useStickers(car, body, b) {
   }, [b.stickerColour, key])
 }
 
+// Clamp an emissive mesh while a mirror (reflector) camera renders it: HDR values speckle in the floor reflection
+function mirrorSafe(mesh, mainCam, max = 0.9) {
+  if (!mesh) return
+  mesh.onBeforeRender = (r, sc, cam, g, mat) => {
+    if (cam === mainCam) return
+    mat.userData.keep = mat.emissiveIntensity
+    mat.emissiveIntensity = Math.min(mat.emissiveIntensity, max)
+  }
+  mesh.onAfterRender = (r, sc, cam, g, mat) => {
+    if (mat.userData.keep != null) mat.emissiveIntensity = mat.userData.keep
+    mat.userData.keep = null
+  }
+}
+
 /* ============================================================
    Bolt-on parts
    ============================================================ */
@@ -393,6 +408,7 @@ function Rack({ car }) {
 }
 
 function LightBar({ car, on }) {
+  const mainCam = useThree((st) => st.camera)
   const y = (car.top(0, 0.1)?.p.y ?? 1.15) + 0.1
   const face = useMemo(() => new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#f4f8ff', emissiveIntensity: 0, toneMapped: false }), [])
   useFrame((_, dt) => (face.emissiveIntensity = damp(face.emissiveIntensity, on ? 7 : 0.3, 8, dt)))
@@ -401,7 +417,7 @@ function LightBar({ car, on }) {
       <mesh material={rackMat}>
         <boxGeometry args={[1.1, 0.06, 0.07]} />
       </mesh>
-      <mesh material={face} position={[0, 0, 0.037]}>
+      <mesh material={face} position={[0, 0, 0.037]} ref={(m) => mirrorSafe(m, mainCam)}>
         <planeGeometry args={[1.05, 0.04]} />
       </mesh>
       {[-0.45, 0.45].map((x) => (
@@ -409,7 +425,6 @@ function LightBar({ car, on }) {
           <boxGeometry args={[0.03, 0.06, 0.04]} />
         </mesh>
       ))}
-      {on && <spotLight position={[0, 0, 0.1]} target-position={[0, -1.2, 6]} angle={0.7} penumbra={0.7} intensity={22} distance={12} color="#f4f8ff" />}
     </group>
   )
 }
@@ -562,13 +577,20 @@ function useSidewallLines(car, tyre) {
 /* ============================================================
    The car
    ============================================================ */
-function Car({ build: b, doors, revving }) {
+function Car({ build: b, doors, revving, dark }) {
   const { scene } = useGLTF(MODEL)
   const car = useMemo(() => prepare(scene), [scene])
   const body = useRef()
   const glow = useMemo(() => glowTexture(), [])
 
   usePaint(car, b)
+
+  // The floor reflection can't take HDR light: very bright lamps turn into speckle and black streaks.
+  // While the reflector's mirror camera renders, lamps are clamped to a normal brightness.
+  const { camera: mainCam } = useThree()
+  useEffect(() => {
+    car.glowMeshes.forEach((m) => mirrorSafe(m, mainCam))
+  }, [car, mainCam])
   useSidewallLines(car, b.tyre)
   useStickers(car, body, b)
 
@@ -624,7 +646,7 @@ function Car({ build: b, doors, revving }) {
       p.position.y = p.userData.base.y * s.scale
     })
     car.head.emissive.set(headHex)
-    car.head.emissiveIntensity = 0.4 + s.head * 12
+    car.head.emissiveIntensity = 0.4 + s.head * 4
     car.brake.emissive.set('#ff0a0a')
     car.brake.emissiveIntensity = (b.smokedTail ? 0.6 : 1) * (0.3 + s.head * (revving ? 9 : 4))
     car.brake.color.set(b.smokedTail ? '#050505' : '#2a0202')
@@ -636,10 +658,13 @@ function Car({ build: b, doors, revving }) {
       glowRef.current.material.opacity = s.glow
       glowRef.current.visible = s.glow > 0.01
     }
-    if (headL.current) headL.current.forEach((l) => l && (l.intensity = s.head * 40))
+    if (beams.current) {
+      beams.current.material.opacity = s.head * (dark ? 0.22 : 0.1)
+      beams.current.visible = s.head > 0.01
+    }
   })
   const glowRef = useRef()
-  const headL = useRef([])
+  const beams = useRef()
   const ambMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#000', emissive: '#fff', toneMapped: false }), [])
   const carbonOrBlack = car.carbon
 
@@ -656,23 +681,26 @@ function Car({ build: b, doors, revving }) {
         <LedBoard car={car} text={b.ledText} on={b.led} />
         <Screen mode={b.screen} accent={b.ambient ? b.ambientColour : '#2f9bff'} />
         {/* ambient light strips: across the dash and along both door cards */}
-        <mesh material={ambMat} position={[0, 0.84, 1.24]}>
+        <mesh material={ambMat} position={[0, 0.84, 1.24]} ref={(m) => mirrorSafe(m, mainCam)}>
           <boxGeometry args={[1.25, 0.006, 0.006]} />
         </mesh>
         {[-1, 1].map((s) => (
-          <mesh key={s} material={ambMat} position={[s * 0.86, 0.8, 0.15]}>
+          <mesh key={s} material={ambMat} position={[s * 0.86, 0.8, 0.15]} ref={(m) => mirrorSafe(m, mainCam)}>
             <boxGeometry args={[0.006, 0.006, 1.0]} />
           </mesh>
         ))}
         {/* cabin light so the interior reads */}
         <pointLight position={[0, 0.95, 0.2]} intensity={0.35 + (b.ambient ? 0.5 : 0)} distance={2.2} color={b.ambient ? b.ambientColour : '#fff4e6'} />
-        {[-0.62, 0.62].map((x, i) => (
-          <spotLight key={x} ref={(el) => (headL.current[i] = el)} position={[x, 0.66, 2.3]} target-position={[x * 1.6, 0, 7]} angle={0.42} penumbra={0.8} distance={14} color={headHex} intensity={0} />
-        ))}
       </group>
       <primitive object={car.wheels} />
+      {/* headlight beams: a soft pool of light on the floor ahead of the car (no real spot lights:
+          they blow out on the reflective floor) */}
+      <mesh ref={beams} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 3.9]} renderOrder={1}>
+        <planeGeometry args={[2.2, 3.2]} />
+        <meshBasicMaterial map={glow} color={headHex} transparent opacity={0} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+      </mesh>
       {/* underglow: a soft pool of light on the floor plus two lamps under the sills */}
-      <mesh ref={glowRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 0.24]} renderOrder={1}>
+      <mesh ref={glowRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.025, 0.24]} renderOrder={1}>
         <planeGeometry args={[3.2, 5.6]} />
         <meshBasicMaterial map={glow} color={b.glowColour} transparent opacity={0} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
       </mesh>
@@ -688,7 +716,7 @@ function Studio({ theme }) {
   const dark = theme === 'dark'
   return (
     <Environment resolution={512} frames={1} background={false}>
-      <color attach="background" args={[dark ? '#050608' : '#d9dde2']} />
+      <color attach="background" args={[dark ? '#050608' : '#2a2d32']} />
       {/* big overhead softbox: the long reflection along the bonnet and roof */}
       <Lightformer form="rect" intensity={dark ? 2.2 : 3} position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[4, 10, 1]} />
       {/* strip lights either side */}
@@ -799,11 +827,11 @@ export default function Garage({ build, view, viewTick, doors, revving, theme, a
       frameloop={active ? 'always' : 'never'}
     >
       <color attach="background" args={[dark ? '#07080a' : '#e7eaee']} />
-      <fog attach="fog" args={[dark ? '#07080a' : '#e7eaee', 12, 30]} />
-      <ambientLight intensity={dark ? 0.08 : 0.35} />
+      <fog attach="fog" args={[dark ? '#07080a' : '#e7eaee', 24, 50]} />
+      <ambientLight intensity={dark ? 0.08 : 0.12} />
       <Studio theme={theme} />
       <Suspense fallback={null}>
-        <Car build={build} doors={doors} revving={revving} />
+        <Car build={build} doors={doors} revving={revving} dark={dark} />
       </Suspense>
       <ContactShadows position={[0, 0.002, 0.24]} scale={[5, 7]} opacity={dark ? 0.85 : 0.6} blur={2.4} far={1.6} resolution={512} color="#000" />
       <Floor theme={theme} />

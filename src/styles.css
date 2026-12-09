@@ -430,10 +430,44 @@ html[data-theme='dark'] .theme-toggle .moon {
   transform: scale(1.4);
   box-shadow: 0 0 12px 3px rgba(255, 77, 46, 0.7);
 }
+.chip--icon {
+  margin-left: auto;
+  color: var(--ink);
+}
+.chip--icon svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.chip--icon[aria-pressed='true'] svg {
+  stroke: currentColor;
+}
+/* full screen: native (:fullscreen) or the fixed-overlay fallback */
+.stage:fullscreen,
+.stage[data-full='true'] {
+  border-radius: 0;
+  border: 0;
+  background: radial-gradient(120% 90% at 50% 10%, var(--paper-2), var(--bg) 70%);
+}
+.stage[data-full='true'] {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  height: 100dvh !important;
+}
+html.no-scroll,
+html.no-scroll body {
+  overflow: hidden;
+}
 .stage__hint {
   position: absolute;
-  right: 18px;
-  top: 22px;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
   margin: 0;
   font-family: var(--mono);
   font-size: 0.7rem;
@@ -1250,6 +1284,9 @@ html[data-theme='dark'] .theme-toggle .moon {
   }
 }
 @media (max-width: 480px) {
+  .chip__label {
+    display: none;
+  }
   .chip {
     min-height: 32px;
     padding: 0 0.7rem;
