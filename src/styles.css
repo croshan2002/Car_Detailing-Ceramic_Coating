@@ -1498,3 +1498,43 @@ html.no-scroll body {
     animation: none;
   }
 }
+
+.stage__thumb {
+  position: absolute;
+  z-index: 2;
+  top: 64px;
+  right: 14px;
+  width: 132px;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--paper);
+  cursor: pointer;
+  transition: transform 160ms var(--ease-out);
+}
+.stage__thumb:active {
+  transform: scale(0.97);
+}
+.stage__thumb img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+}
+.stage__thumb span {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg) 80%, transparent);
+  font-size: 0.66rem;
+  font-weight: 500;
+  color: var(--ink);
+}
+@media (max-width: 480px) {
+  .stage__thumb {
+    width: 96px;
+  }
+}

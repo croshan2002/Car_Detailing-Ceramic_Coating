@@ -409,6 +409,7 @@ export default function Studio({ theme, mounted, size: pkgSize = 'hatch', setSiz
   const ref = useRef()
   const [full, setFull] = useState(false)
   const [panelOpen, setPanelOpen] = useState(true)
+  const [showPhoto, setShowPhoto] = useState(true)
 
   // Fullscreen: the real Fullscreen API where it exists, a fixed overlay where it doesn't (iPhone Safari)
   useEffect(() => {
@@ -453,6 +454,7 @@ export default function Studio({ theme, mounted, size: pkgSize = 'hatch', setSiz
   }, [])
 
   const pickTab = (t) => {
+    setShowPhoto(false)
     setTab(t.id)
     setView(t.view)
     if (t.id === 'interior' || t.id === 'screen') setDoors(true)
@@ -474,7 +476,6 @@ export default function Studio({ theme, mounted, size: pkgSize = 'hatch', setSiz
     setView('side')
   }
   const photo = useCarPhoto(b.car.brand && b.car.model.trim() ? carName : '')
-  const [showPhoto, setShowPhoto] = useState(true)
   useEffect(() => setShowPhoto(true), [carName])
   const photoOn = showPhoto && photo.status === 'ok'
   const items = lineItems(b, size)
@@ -550,6 +551,12 @@ export default function Studio({ theme, mounted, size: pkgSize = 'hatch', setSiz
               <figcaption>Photo: Wikipedia · {photo.title}</figcaption>
             </figure>
           )}
+          {!photoOn && photo.status === 'ok' && (
+            <button className="stage__thumb" onClick={() => setShowPhoto(true)} aria-label="Show the real photo of your car">
+              <img src={photo.url} alt="" />
+              <span>Real photo</span>
+            </button>
+          )}
           {carName && (
             <p className="stage__car" aria-live="polite">
               <b>{carName}</b>
@@ -579,7 +586,7 @@ export default function Studio({ theme, mounted, size: pkgSize = 'hatch', setSiz
                 transition={{ duration: 0.2, ease }}
                 className="panel__inner"
               >
-                <Options tab={tab} b={b} set={set} size={size} />
+                <Options tab={tab} b={b} set={(a) => (setShowPhoto(false), set(a))} size={size} />
               </motion.div>
             </AnimatePresence>
           </div>
