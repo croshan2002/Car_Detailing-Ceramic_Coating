@@ -374,12 +374,12 @@ export default function Studio({ theme, mounted, size: pkgSize = 'hatch', setSiz
   const [summary, setSummary] = useState(false)
   const [active, setActive] = useState(true)
   const ref = useRef()
-  const stageRef = useRef()
   const [full, setFull] = useState(false)
+  const [panelOpen, setPanelOpen] = useState(true)
 
   // Fullscreen: the real Fullscreen API where it exists, a fixed overlay where it doesn't (iPhone Safari)
   useEffect(() => {
-    const sync = () => setFull(document.fullscreenElement === stageRef.current || document.webkitFullscreenElement === stageRef.current)
+    const sync = () => setFull(document.fullscreenElement === ref.current || document.webkitFullscreenElement === ref.current)
     document.addEventListener('fullscreenchange', sync)
     document.addEventListener('webkitfullscreenchange', sync)
     return () => {
@@ -397,8 +397,10 @@ export default function Studio({ theme, mounted, size: pkgSize = 'hatch', setSiz
       window.removeEventListener('keydown', esc)
     }
   }, [full])
+  // The stage and the options panel go full screen together, so you can keep modifying the car
   const toggleFull = () => {
-    const el = stageRef.current
+    const el = ref.current
+    setPanelOpen(true)
     if (document.fullscreenElement || document.webkitFullscreenElement) {
       ;(document.exitFullscreen || document.webkitExitFullscreen).call(document)
       return
@@ -453,8 +455,8 @@ export default function Studio({ theme, mounted, size: pkgSize = 'hatch', setSiz
         <p className="summary">{SHOP.summary}</p>
       </div>
 
-      <div className="studio__body" ref={ref}>
-        <div className="stage" ref={stageRef} data-full={full}>
+      <div className="studio__body" ref={ref} data-full={full} data-panel={panelOpen}>
+        <div className="stage">
           {mounted && (
             <SceneBoundary>
               <Suspense fallback={<Loading />}>
@@ -472,6 +474,14 @@ export default function Studio({ theme, mounted, size: pkgSize = 'hatch', setSiz
                 </button>
               ))}
             </div>
+            {full && (
+              <button className="chip chip--icon chip--panel" aria-pressed={panelOpen} aria-controls="studio-panel" onClick={() => setPanelOpen((o) => !o)} title={panelOpen ? 'Hide options' : 'Show options'}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 7h10M18 7h2M4 17h4M12 17h8M14 5v4M8 15v4" />
+                </svg>
+                <span className="chip__label">{panelOpen ? 'Hide options' : 'Modify'}</span>
+              </button>
+            )}
             <button className="chip chip--icon" aria-pressed={full} onClick={toggleFull} aria-label={full ? 'Exit full screen' : 'Full screen'} title={full ? 'Exit full screen (Esc)' : 'Full screen'}>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 {full ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}
@@ -501,7 +511,7 @@ export default function Studio({ theme, mounted, size: pkgSize = 'hatch', setSiz
           <p className="stage__hint">Drag to turn · scroll or pinch to zoom</p>
         </div>
 
-        <aside className="panel" aria-label="Customise your car">
+        <aside className="panel" id="studio-panel" aria-label="Customise your car" hidden={full && !panelOpen}>
           <CarPicker car={b.car} onChange={pickCar} />
           <div className="tabs" role="tablist" aria-label="Options">
             {TABS.map((t) => (
