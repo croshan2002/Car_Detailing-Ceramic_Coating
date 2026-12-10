@@ -45,7 +45,7 @@ const RAW = {
   Fiat: '500:h,500e:h,Panda:h,Grande Panda:h,Tipo:h,600:u,Doblo:m',
   'Alfa Romeo': 'Giulia:s,Junior:u,Tonale:u,Stelvio:u',
   Maserati: 'Ghibli:s,Quattroporte:s,MC20:c,GranTurismo:c,Grecale:u,Levante:u',
-  Ferrari: '296 GTB:c,SF90 Stradale:c,Roma:c,Amalfi:c,12Cilindri:c,849 Testarossa:c,F80:c,Purosangue:u',
+  Ferrari: '458 Spider:v,296 GTB:c,SF90 Stradale:c,Roma:c,Amalfi:c,12Cilindri:c,849 Testarossa:c,F80:c,Purosangue:u',
   Lamborghini: 'Huracán:c,Temerario:c,Revuelto:c,Urus:u',
   // ---- UK, Sweden ----
   'Land Rover': 'Defender:u,Discovery:u,Discovery Sport:u,Range Rover:u,Range Rover Sport:u,Range Rover Velar:u,Range Rover Evoque:u',

@@ -729,6 +729,135 @@ function Car({ build: b, doors, revving, dark }) {
 }
 
 /* ============================================================
+   An exact model of a specific car (see lib/carModels.js)
+   Supports colour, finish, coating, window film, rims, lights, stance and underglow.
+   ============================================================ */
+const FILM_TINT = ['#9aa3ab', '#6d747b', '#3e4348', '#16181a']
+
+function ModelCar({ build: b, spec, revving, dark }) {
+  const gltf = useGLTF(spec.file)
+  const glow = useMemo(() => glowTexture(), [])
+  const { camera: mainCam } = useThree()
+  const m = useMemo(() => {
+    const root = gltf.scene.clone(true)
+    const byName = {}
+    const own = (mesh) => {
+      // one material per name, private to this clone
+      const old = mesh.material
+      byName[old.name] ||= old.clone()
+      mesh.material = byName[old.name]
+    }
+    const rimMats = []
+    const headMeshes = []
+    const tailMeshes = []
+    root.traverse((o) => {
+      if (!o.isMesh) return
+      own(o)
+      if (spec.rimNodes?.test(o.name) || spec.rimNodes?.test(o.parent?.name || '')) {
+        o.material = o.material.clone()
+        rimMats.push(o.material)
+      }
+      if (spec.head.includes(o.material.name)) headMeshes.push(o)
+      if (spec.tail.includes(o.material.name)) tailMeshes.push(o)
+    })
+    // face +Z whatever way the file was authored, then fit to the studio's scale and put it on the floor
+    root.updateMatrixWorld(true)
+    const hb = new THREE.Box3()
+    headMeshes.forEach((h) => hb.expandByObject(h))
+    const frontZ = hb.isEmpty() ? spec.forward : Math.sign(hb.getCenter(new THREE.Vector3()).z) || 1
+    const holder = new THREE.Group()
+    holder.add(root)
+    if (frontZ < 0) holder.rotation.y = Math.PI
+    holder.updateMatrixWorld(true)
+    const box = new THREE.Box3().setFromObject(holder, true)
+    const sz = box.getSize(new THREE.Vector3())
+    const k = 4.36 / sz.z
+    const c = box.getCenter(new THREE.Vector3())
+    const outer = new THREE.Group()
+    outer.add(holder)
+    holder.scale.setScalar(k)
+    holder.position.set(-c.x * k, -box.min.y * k, -c.z * k)
+    const get = (names) => names.map((n) => byName[n]).filter(Boolean)
+    return { outer, paint: get(spec.paint), glass: get(spec.glass), head: get(spec.head), tail: get(spec.tail), rimMats, headMeshes, tailMeshes, k }
+  }, [gltf, spec])
+
+  useEffect(() => {
+    ;[...m.headMeshes, ...m.tailMeshes].forEach((x) => mirrorSafe(x, mainCam))
+  }, [m, mainCam])
+
+  useEffect(() => {
+    const f = b.finish
+    const coat = find(COATINGS, b.coating).gloss
+    const flat = f === 'matte' || f === 'satin'
+    m.paint.forEach((p) => {
+      p.color.set(b.paint)
+      p.metalness = { gloss: 0.05, metallic: 0.55, pearl: 0.35, satin: 0.2, matte: 0.05 }[f]
+      p.roughness = { gloss: 0.32, metallic: 0.38, pearl: 0.3, satin: 0.5, matte: 0.78 }[f]
+      if ('clearcoat' in p) {
+        p.clearcoat = flat ? (f === 'satin' ? 0.25 : 0) : 0.45 + coat * 0.55
+        p.clearcoatRoughness = flat ? 0.4 : THREE.MathUtils.lerp(0.16, 0.012, coat)
+      }
+      p.envMapIntensity = 1.1 + coat * 0.5
+      p.needsUpdate = true
+    })
+    const rim = find(RIMS, b.rims)
+    m.rimMats.forEach((r) => {
+      r.color.set(rim.hex)
+      r.metalness = rim.metal
+      r.roughness = rim.rough
+    })
+    const tint = FILM_TINT[find(TINTS, b.tint).id]
+    m.glass.forEach((g) => {
+      g.color.set(tint)
+      g.needsUpdate = true
+    })
+  }, [m, b.paint, b.finish, b.coating, b.rims, b.tint])
+
+  const headHex = find(HEADLIGHTS, b.headColour).hex
+  const stance = find(STANCES, b.stance).drop
+  const st = useRef({ drop: 0, head: 0, glow: 0 })
+  const glowRef = useRef()
+  const beams = useRef()
+  useFrame(({ clock }, dt) => {
+    const s = st.current
+    s.drop = damp(s.drop, stance, 5, dt)
+    s.head = damp(s.head, b.headlights ? 1 : 0, 9, dt)
+    s.glow = damp(s.glow, b.underglow ? 1 : 0, 6, dt)
+    const shake = revving ? Math.sin(clock.elapsedTime * 70) * 0.0025 : 0
+    m.outer.position.y = -s.drop + Math.abs(shake)
+    m.head.forEach((h) => {
+      h.emissive.set(headHex)
+      h.emissiveIntensity = 0.4 + s.head * 4
+    })
+    m.tail.forEach((t) => {
+      t.emissive.set('#ff0a0a')
+      t.emissiveIntensity = 0.3 + s.head * (revving ? 9 : 4)
+    })
+    if (glowRef.current) {
+      glowRef.current.material.opacity = s.glow
+      glowRef.current.visible = s.glow > 0.01
+    }
+    if (beams.current) {
+      beams.current.material.opacity = s.head * (dark ? 0.22 : 0.1)
+      beams.current.visible = s.head > 0.01
+    }
+  })
+  return (
+    <group>
+      <primitive object={m.outer} />
+      <mesh ref={beams} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 3.9]} renderOrder={1}>
+        <planeGeometry args={[2.2, 3.2]} />
+        <meshBasicMaterial map={glow} color={headHex} transparent opacity={0} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+      </mesh>
+      <mesh ref={glowRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.025, 0.24]} renderOrder={1}>
+        <planeGeometry args={[3.2, 5.6]} />
+        <meshBasicMaterial map={glow} color={b.glowColour} transparent opacity={0} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+      </mesh>
+    </group>
+  )
+}
+
+/* ============================================================
    Studio, floor, camera
    ============================================================ */
 function Studio({ theme }) {
@@ -838,7 +967,7 @@ function Rig({ view, viewTick, autoRotate, theme, body }) {
   )
 }
 
-export default function Garage({ build, view, viewTick, doors, revving, theme, active, autoRotate }) {
+export default function Garage({ build, view, viewTick, doors, revving, theme, active, autoRotate, model }) {
   const dark = theme === 'dark'
   return (
     <Canvas
@@ -853,11 +982,11 @@ export default function Garage({ build, view, viewTick, doors, revving, theme, a
       <ambientLight intensity={dark ? 0.08 : 0.12} />
       <Studio theme={theme} />
       <Suspense fallback={null}>
-        <Car build={build} doors={doors} revving={revving} dark={dark} />
+        {model ? <ModelCar key={model.file} build={build} spec={model} revving={revving} dark={dark} /> : <Car build={build} doors={doors} revving={revving} dark={dark} />}
       </Suspense>
       <ContactShadows position={[0, 0.002, 0.24]} scale={[5, 7]} opacity={dark ? 0.85 : 0.6} blur={2.4} far={1.6} resolution={512} color="#000" />
       <Floor theme={theme} />
-      <Rig view={view} viewTick={viewTick} autoRotate={autoRotate} theme={theme} body={build.car?.body} />
+      <Rig view={view} viewTick={viewTick} autoRotate={autoRotate} theme={theme} body={model ? 'c' : build.car?.body} />
       <EffectComposer multisampling={4}>
         <Bloom mipmapBlur luminanceThreshold={1} luminanceSmoothing={0.2} intensity={0.55} />
         <ToneMapping mode={ToneMappingMode.AGX} />

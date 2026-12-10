@@ -13,7 +13,7 @@ export default function Footer() {
       </p>
       <p className="footer__credit">
         3D car: “Car Concept” from the Khronos glTF Sample Assets, after a public-domain model by Unity Fan,{' '}
-        <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener">CC BY 4.0</a>. Logos removed.
+        <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener">CC BY 4.0</a>. Logos removed. Ferrari 458 by vicent091036, CC BY 4.0, via the three.js examples.
       </p>
     </footer>
   )

@@ -25,6 +25,7 @@ import {
   total,
 } from '../lib/garage'
 import { SHOP, inr, priceFor } from '../lib/content'
+import { modelFor } from '../lib/carModels'
 import { BODIES, BRANDS, MODEL_COUNT, POPULAR_IN_INDIA, modelsOf } from '../lib/cars'
 import { rev } from '../lib/engine'
 import SceneBoundary from './SceneBoundary'
@@ -123,7 +124,7 @@ const Toggle = ({ label, meta, checked, onChange }) => (
 const OTHER = '__other'
 const OTHER_BODIES = ['h', 's', 'u', 'm', 'p', 'c']
 
-function CarPicker({ car, onChange }) {
+function CarPicker({ car, onChange, exact }) {
   const brandKnown = !car.brand || BRANDS.includes(car.brand)
   const brandValue = !car.brand ? '' : brandKnown ? car.brand : OTHER
   const models = brandKnown && car.brand ? modelsOf(car.brand) : []
@@ -198,7 +199,7 @@ function CarPicker({ car, onChange }) {
         </div>
       )}
       <p className="small car__note">
-        {BRANDS.length} brands, {MODEL_COUNT} models. You see your car's real photo; colours, stickers and fittings are shown on a 3D stand-in of the same body type. Prices follow the car's size.
+        {BRANDS.length} brands, {MODEL_COUNT} models. {exact ? 'Exact 3D model of this car. Prices follow its size.' : "You see your car's real photo; colours, stickers and fittings are shown on a 3D stand-in of the same body type. Prices follow the car's size."}
       </p>
     </div>
   )
@@ -237,7 +238,14 @@ function useCarPhoto(name) {
   return state
 }
 
-function Options({ tab, b, set, size }) {
+const EXACT_TABS = ['paint', 'lights', 'wheels']
+function Options({ tab, b, set, size, exact }) {
+  if (exact && !EXACT_TABS.includes(tab))
+    return <p className="small car__note">This exact 3D model supports colour, finish, coating, lights, rims, window film and stance.Stickers, fittings, interior, LED screen, tyres and silencer need the concept car: pick "Concept car" as the brand to try them.</p>
+  return <OptionsInner tab={tab} b={b} set={set} size={size} exact={exact} />
+}
+
+function OptionsInner({ tab, b, set, size }) {
   const sized = (list) => list.map((o) => (o.price ? { ...o, price: priceFor(o.price, size) } : o))
   switch (tab) {
     case 'paint':
@@ -475,7 +483,8 @@ export default function Studio({ theme, mounted, size: pkgSize = 'hatch', setSiz
     if (car.brand) setSize(BODIES[car.body].size)
     setView('side')
   }
-  const photo = useCarPhoto(b.car.brand && b.car.model.trim() ? carName : '')
+  const exact = b.car.brand && b.car.model.trim() ? modelFor(b.car.brand, b.car.model) : null
+  const photo = useCarPhoto(b.car.brand && b.car.model.trim() && !exact ? carName : '')
   useEffect(() => setShowPhoto(true), [carName])
   const photoOn = showPhoto && photo.status === 'ok'
   const items = lineItems(b, size)
@@ -498,7 +507,7 @@ export default function Studio({ theme, mounted, size: pkgSize = 'hatch', setSiz
           {mounted && (
             <SceneBoundary>
               <Suspense fallback={<Loading />}>
-                <Garage build={b} view={view.id} viewTick={view.n} doors={doors} revving={revving} theme={theme} active={active} autoRotate={spin} />
+                <Garage build={b} model={exact} view={view.id} viewTick={view.n} doors={doors} revving={revving} theme={theme} active={active} autoRotate={spin} />
               </Suspense>
             </SceneBoundary>
           )}
@@ -560,14 +569,14 @@ export default function Studio({ theme, mounted, size: pkgSize = 'hatch', setSiz
           {carName && (
             <p className="stage__car" aria-live="polite">
               <b>{carName}</b>
-              <span>{BODIES[b.car.body].name} · {photoOn ? 'real photo, tap Customise in 3D to modify' : 'shape preview'}</span>
+              <span>{BODIES[b.car.body].name} · {exact ? 'exact 3D model' : photoOn ? 'real photo, tap Customise in 3D to modify' : 'shape preview'}</span>
             </p>
           )}
           <p className="stage__hint">Drag to turn · scroll or pinch to zoom</p>
         </div>
 
         <aside className="panel" id="studio-panel" aria-label="Customise your car" hidden={full && !panelOpen}>
-          <CarPicker car={b.car} onChange={pickCar} />
+          <CarPicker car={b.car} onChange={pickCar} exact={!!exact} />
           <div className="tabs" role="tablist" aria-label="Options">
             {TABS.map((t) => (
               <button key={t.id} role="tab" id={`tab-${t.id}`} aria-selected={tab === t.id} aria-controls="panel-body" className="tab" onClick={() => pickTab(t)}>
@@ -586,7 +595,7 @@ export default function Studio({ theme, mounted, size: pkgSize = 'hatch', setSiz
                 transition={{ duration: 0.2, ease }}
                 className="panel__inner"
               >
-                <Options tab={tab} b={b} set={(a) => (setShowPhoto(false), set(a))} size={size} />
+                <Options tab={tab} b={b} set={(a) => (setShowPhoto(false), set(a))} size={size} exact={!!exact} />
               </motion.div>
             </AnimatePresence>
           </div>
