@@ -198,10 +198,43 @@ function CarPicker({ car, onChange }) {
         </div>
       )}
       <p className="small car__note">
-        {BRANDS.length} brands, {MODEL_COUNT} models. The 3D car is a stand-in: it takes your car's body shape and size, and prices follow its size.
+        {BRANDS.length} brands, {MODEL_COUNT} models. You see your car's real photo; colours, stickers and fittings are shown on a 3D stand-in of the same body type. Prices follow the car's size.
       </p>
     </div>
   )
+}
+
+/* Real photo of the chosen car, from Wikipedia (CC-licensed, loaded in the visitor's browser) */
+const photoCache = new Map()
+function useCarPhoto(name) {
+  const [state, setState] = useState({ status: 'idle' })
+  useEffect(() => {
+    if (!name) return setState({ status: 'idle' })
+    if (photoCache.has(name)) return setState(photoCache.get(name))
+    const ctl = new AbortController()
+    setState({ status: 'loading' })
+    const t = setTimeout(async () => {
+      try {
+        const q = encodeURIComponent(`${name} car`)
+        const r = await fetch(
+          `https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrsearch=${q}&gsrlimit=5&prop=pageimages&piprop=thumbnail&pithumbsize=1200`,
+          { signal: ctl.signal },
+        )
+        const pages = Object.values((await r.json()).query?.pages || {}).sort((a, b) => a.index - b.index)
+        const hit = pages.find((p) => p.thumbnail)
+        const res = hit ? { status: 'ok', url: hit.thumbnail.source, title: hit.title } : { status: 'none' }
+        photoCache.set(name, res)
+        setState(res)
+      } catch (e) {
+        if (e.name !== 'AbortError') setState({ status: 'none' })
+      }
+    }, 350)
+    return () => {
+      clearTimeout(t)
+      ctl.abort()
+    }
+  }, [name])
+  return state
 }
 
 function Options({ tab, b, set, size }) {
@@ -440,6 +473,10 @@ export default function Studio({ theme, mounted, size: pkgSize = 'hatch', setSiz
     if (car.brand) setSize(BODIES[car.body].size)
     setView('side')
   }
+  const photo = useCarPhoto(b.car.brand && b.car.model.trim() ? carName : '')
+  const [showPhoto, setShowPhoto] = useState(true)
+  useEffect(() => setShowPhoto(true), [carName])
+  const photoOn = showPhoto && photo.status === 'ok'
   const items = lineItems(b, size)
   const sum = total(b, size)
   const sizeName = { hatch: 'Hatchback', sedan: 'Sedan', suv: 'SUV' }[size]
@@ -474,6 +511,11 @@ export default function Studio({ theme, mounted, size: pkgSize = 'hatch', setSiz
                 </button>
               ))}
             </div>
+            {photo.status !== 'idle' && photo.status !== 'none' && (
+              <button className="chip" aria-pressed={photoOn} disabled={photo.status === 'loading'} onClick={() => setShowPhoto((v) => !v)}>
+                {photo.status === 'loading' ? 'Finding photo…' : photoOn ? 'Customise in 3D' : 'Real photo'}
+              </button>
+            )}
             {full && (
               <button className="chip chip--icon chip--panel" aria-pressed={panelOpen} aria-controls="studio-panel" onClick={() => setPanelOpen((o) => !o)} title={panelOpen ? 'Hide options' : 'Show options'}>
                 <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -502,10 +544,16 @@ export default function Studio({ theme, mounted, size: pkgSize = 'hatch', setSiz
               Rev engine
             </button>
           </div>
+          {photoOn && (
+            <figure className="stage__photo">
+              <img src={photo.url} alt={`${carName}, photo from Wikipedia`} decoding="async" />
+              <figcaption>Photo: Wikipedia · {photo.title}</figcaption>
+            </figure>
+          )}
           {carName && (
             <p className="stage__car" aria-live="polite">
               <b>{carName}</b>
-              <span>{BODIES[b.car.body].name} · shape preview</span>
+              <span>{BODIES[b.car.body].name} · {photoOn ? 'real photo, tap Customise in 3D to modify' : 'shape preview'}</span>
             </p>
           )}
           <p className="stage__hint">Drag to turn · scroll or pinch to zoom</p>
