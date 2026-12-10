@@ -24,7 +24,8 @@ import {
   lineItems,
   total,
 } from '../lib/garage'
-import { SHOP, inr } from '../lib/content'
+import { SHOP, inr, priceFor } from '../lib/content'
+import { BODIES, BRANDS, MODEL_COUNT, POPULAR_IN_INDIA, modelsOf } from '../lib/cars'
 import { rev } from '../lib/engine'
 import SceneBoundary from './SceneBoundary'
 
@@ -50,7 +51,7 @@ const VIEW_BUTTONS = [
 ]
 
 function reducer(state, a) {
-  if (a.reset) return DEFAULT_BUILD
+  if (a.reset) return { ...DEFAULT_BUILD, car: state.car }
   if (a.toggle) {
     const list = state[a.toggle]
     return { ...state, [a.toggle]: list.includes(a.id) ? list.filter((x) => x !== a.id) : [...list, a.id] }
@@ -118,7 +119,93 @@ const Toggle = ({ label, meta, checked, onChange }) => (
 )
 
 /* ---------- the tabs ---------- */
-function Options({ tab, b, set }) {
+/* ---------- your car ---------- */
+const OTHER = '__other'
+const OTHER_BODIES = ['h', 's', 'u', 'm', 'p', 'c']
+
+function CarPicker({ car, onChange }) {
+  const brandKnown = !car.brand || BRANDS.includes(car.brand)
+  const brandValue = !car.brand ? '' : brandKnown ? car.brand : OTHER
+  const models = brandKnown && car.brand ? modelsOf(car.brand) : []
+  const modelKnown = models.some((m) => m.name === car.model)
+  const modelValue = !car.model ? '' : modelKnown ? car.model : OTHER
+  const custom = brandValue === OTHER || modelValue === OTHER
+
+  const pickBrand = (v) => {
+    if (!v) return onChange({ brand: '', model: '', body: 'c' })
+    if (v === OTHER) return onChange({ brand: ' ', model: ' ', body: 's' })
+    onChange({ brand: v, model: '', body: car.body })
+  }
+  const pickModel = (v) => {
+    if (v === OTHER) return onChange({ ...car, model: ' ', body: car.body === 'c' ? 's' : car.body })
+    const m = models.find((x) => x.name === v)
+    onChange({ ...car, model: v, body: m ? m.body : car.body })
+  }
+
+  return (
+    <div className="car">
+      <div className="car__row">
+        <label className="field">
+          <span className="field__label">Brand</span>
+          <select className="select" value={brandValue} onChange={(e) => pickBrand(e.target.value)}>
+            <option value="">Concept car (demo)</option>
+            <optgroup label="Popular in India">
+              {POPULAR_IN_INDIA.map((x) => (
+                <option key={`p-${x}`} value={x}>{x}</option>
+              ))}
+            </optgroup>
+            <optgroup label={`All brands · ${BRANDS.length}`}>
+              {BRANDS.map((x) => (
+                <option key={x} value={x}>{x}</option>
+              ))}
+            </optgroup>
+            <option value={OTHER}>Other / not listed</option>
+          </select>
+        </label>
+        <label className="field">
+          <span className="field__label">Model</span>
+          <select className="select" value={modelValue} disabled={!car.brand || brandValue === OTHER} onChange={(e) => pickModel(e.target.value)}>
+            <option value="" disabled>
+              {car.brand ? 'Pick a model' : '—'}
+            </option>
+            {models.map((m) => (
+              <option key={m.name} value={m.name}>{m.name}</option>
+            ))}
+            {car.brand && <option value={OTHER}>Other / not listed</option>}
+          </select>
+        </label>
+      </div>
+      {custom && (
+        <div className="car__row">
+          {brandValue === OTHER && (
+            <label className="field">
+              <span className="field__label">Brand name</span>
+              <input className="input" value={car.brand.trim()} placeholder="e.g. Force" onChange={(e) => onChange({ ...car, brand: e.target.value || ' ' })} />
+            </label>
+          )}
+          <label className="field">
+            <span className="field__label">Model name</span>
+            <input className="input" value={car.model.trim()} placeholder="e.g. Gurkha" onChange={(e) => onChange({ ...car, model: e.target.value || ' ' })} />
+          </label>
+          <label className="field">
+            <span className="field__label">Body</span>
+            <select className="select" value={car.body} onChange={(e) => onChange({ ...car, body: e.target.value })}>
+              {OTHER_BODIES.map((k) => (
+                <option key={k} value={k}>{BODIES[k].name}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+      <p className="small car__note">
+        {BRANDS.length} brands, {MODEL_COUNT} models. The 3D car is a stand-in: it takes your car's body shape and size, and prices follow its size.
+      </p>
+    </div>
+  )
+}
+
+function Options({ tab, b, set, size }) {
+  const sized = (list) => list.map((o) => (o.price ? { ...o, price: priceFor(o.price, size) } : o))
   switch (tab) {
     case 'paint':
       return (
@@ -134,10 +221,10 @@ function Options({ tab, b, set }) {
             />
           </Group>
           <Group title="Finish">
-            <Choice name="finish" list={FINISHES} value={b.finish} onPick={(finish) => set({ finish })} cols={3} />
+            <Choice name="finish" list={sized(FINISHES)} value={b.finish} onPick={(finish) => set({ finish })} cols={3} />
           </Group>
           <Group title="Ceramic coating" hint="Watch the reflections sharpen">
-            <Choice name="coating" list={COATINGS} value={b.coating} onPick={(coating) => set({ coating })} />
+            <Choice name="coating" list={sized(COATINGS)} value={b.coating} onPick={(coating) => set({ coating })} />
           </Group>
           <Group title="Roof, mirrors & lower trims">
             <Choice name="accent" list={ACCENTS} value={b.accent} onPick={(accent) => set({ accent })} />
@@ -205,7 +292,7 @@ function Options({ tab, b, set }) {
             </div>
           </Group>
           <Group title="Window film">
-            <Choice name="tint" list={TINTS.map((t) => ({ ...t, id: t.id }))} value={b.tint} onPick={(tint) => set({ tint })} />
+            <Choice name="tint" list={sized(TINTS)} value={b.tint} onPick={(tint) => set({ tint })} />
           </Group>
           <Group title="Suspension">
             <Choice name="stance" list={STANCES} value={b.stance} onPick={(stance) => set({ stance })} cols={3} />
@@ -276,7 +363,7 @@ function Loading() {
   )
 }
 
-export default function Studio({ theme, mounted }) {
+export default function Studio({ theme, mounted, size: pkgSize = 'hatch', setSize = () => {} }) {
   const [b, set] = useReducer(reducer, DEFAULT_BUILD)
   const [tab, setTab] = useState('paint')
   const [view, setViewRaw] = useState({ id: 'front', n: 0 })
@@ -344,9 +431,17 @@ export default function Studio({ theme, mounted }) {
   }
 
   doRevRef.current = doRev
-  const items = lineItems(b)
-  const sum = total(b)
-  const msg = encodeURIComponent(`Hi ${SHOP.name}, I'd like a quote for this build:\n${items.map((i) => `• ${i.k}: ${i.v}`).join('\n')}\nEstimate: ${inr(sum)}`)
+  const carName = `${b.car.brand.trim()} ${b.car.model.trim()}`.trim()
+  const size = b.car.brand ? BODIES[b.car.body].size : pkgSize
+  const pickCar = (car) => {
+    set({ car })
+    if (car.brand) setSize(BODIES[car.body].size)
+    setView('side')
+  }
+  const items = lineItems(b, size)
+  const sum = total(b, size)
+  const sizeName = { hatch: 'Hatchback', sedan: 'Sedan', suv: 'SUV' }[size]
+  const msg = encodeURIComponent(`Hi ${SHOP.name}, I'd like a quote for this build:\n• Car: ${carName || 'not chosen'} (${sizeName} pricing)\n${items.map((i) => `• ${i.k}: ${i.v}`).join('\n')}\nEstimate: ${inr(sum)}`)
 
   return (
     <section id="top" className="studio" aria-labelledby="studio-title">
@@ -397,10 +492,17 @@ export default function Studio({ theme, mounted }) {
               Rev engine
             </button>
           </div>
+          {carName && (
+            <p className="stage__car" aria-live="polite">
+              <b>{carName}</b>
+              <span>{BODIES[b.car.body].name} · shape preview</span>
+            </p>
+          )}
           <p className="stage__hint">Drag to turn · scroll or pinch to zoom</p>
         </div>
 
         <aside className="panel" aria-label="Customise your car">
+          <CarPicker car={b.car} onChange={pickCar} />
           <div className="tabs" role="tablist" aria-label="Options">
             {TABS.map((t) => (
               <button key={t.id} role="tab" id={`tab-${t.id}`} aria-selected={tab === t.id} aria-controls="panel-body" className="tab" onClick={() => pickTab(t)}>
@@ -419,7 +521,7 @@ export default function Studio({ theme, mounted }) {
                 transition={{ duration: 0.2, ease }}
                 className="panel__inner"
               >
-                <Options tab={tab} b={b} set={set} />
+                <Options tab={tab} b={b} set={set} size={size} />
               </motion.div>
             </AnimatePresence>
           </div>

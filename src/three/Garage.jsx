@@ -6,6 +6,7 @@ import { ToneMappingMode } from 'postprocessing'
 import * as THREE from 'three'
 import { DecalGeometry } from 'three/examples/jsm/geometries/DecalGeometry.js'
 import { ACCENTS, COATINGS, EXHAUSTS, FINISHES, HEADLIGHTS, RIMS, SEATS, STANCES, TINTS, WHEEL_SIZES, find } from '../lib/garage'
+import { SHAPES } from '../lib/cars'
 import { carbonTextures, glowTexture, makeLedBoard, makeScreen, stickerTexture } from './textures'
 
 const MODEL = '/models/concept-car.glb'
@@ -109,12 +110,17 @@ function prepare(scene) {
 
   /* ---- body surface lookups (scene space = body space) ---- */
   const ray = new THREE.Raycaster()
+  // Answers in body space even when the body group is moved or scaled for another body type.
   const hit = (from, dir) => {
-    ray.set(from, dir)
+    const parent = scene.parent
+    parent?.updateWorldMatrix(true, true)
+    const m = parent ? parent.matrixWorld : new THREE.Matrix4()
+    const inv = m.clone().invert()
+    ray.set(from.clone().applyMatrix4(m), dir.clone().transformDirection(m))
     const h = ray.intersectObjects(bodyMeshes, false)[0]
     if (!h) return null
-    const n = h.face.normal.clone().transformDirection(h.object.matrixWorld)
-    return { p: h.point, n }
+    const n = h.face.normal.clone().transformDirection(h.object.matrixWorld).transformDirection(inv)
+    return { p: h.point.clone().applyMatrix4(inv), n }
   }
   const rear = (x, y) => hit(new THREE.Vector3(x, y, -5), new THREE.Vector3(0, 0, 1))
   const front = (x, y) => hit(new THREE.Vector3(x, y, 6), new THREE.Vector3(0, 0, -1))
@@ -577,6 +583,13 @@ function useSidewallLines(car, tyre) {
 /* ============================================================
    The car
    ============================================================ */
+// Where the body sits for a body type: scaled about the floor, arches kept over the (scaled) wheels.
+export function shapeOf(body) {
+  const sh = SHAPES[body] || SHAPES.c
+  const [sx, sy, sz] = sh.s
+  return { sx, sy, sz, ws: sh.wheel, dy: 0.385 * sh.wheel + sh.lift - 0.385 * sy }
+}
+
 function Car({ build: b, doors, revving, dark }) {
   const { scene } = useGLTF(MODEL)
   const car = useMemo(() => prepare(scene), [scene])
@@ -625,7 +638,8 @@ function Car({ build: b, doors, revving, dark }) {
   const headHex = find(HEADLIGHTS, b.headColour).hex
   const stance = find(STANCES, b.stance).drop
   const wheelScale = find(WHEEL_SIZES, b.wheelSize).scale
-  const state = useRef({ door: 0, drop: 0, scale: wheelScale, head: 0, glow: 0, amb: 0 })
+  const target = shapeOf(b.car?.body)
+  const state = useRef({ door: 0, drop: 0, scale: wheelScale, head: 0, glow: 0, amb: 0, ...target })
 
   useFrame(({ clock }, dt) => {
     const s = state.current
@@ -635,15 +649,18 @@ function Car({ build: b, doors, revving, dark }) {
     s.head = damp(s.head, b.headlights ? 1 : 0, 9, dt)
     s.glow = damp(s.glow, b.underglow ? 1 : 0, 6, dt)
     s.amb = damp(s.amb, b.ambient ? 1 : 0, 6, dt)
+    for (const k of ['sx', 'sy', 'sz', 'ws', 'dy']) s[k] = damp(s[k], target[k], 4, dt)
     car.doorPivots.forEach((p) => (p.rotation.x = s.door * 1.15))
     if (body.current) {
       const shake = revving ? Math.sin(clock.elapsedTime * 70) * 0.0025 : 0
-      body.current.position.y = -s.drop + Math.abs(shake)
+      body.current.scale.set(s.sx, s.sy, s.sz)
+      body.current.position.y = s.dy - s.drop + Math.abs(shake)
       body.current.rotation.z = shake * 0.6
     }
     car.wheelPivots.forEach((p) => {
-      p.scale.setScalar(s.scale)
-      p.position.y = p.userData.base.y * s.scale
+      const base = p.userData.base
+      p.scale.setScalar(s.scale * s.ws)
+      p.position.set(base.x * s.sx, base.y * s.scale * s.ws, base.z * s.sz)
     })
     car.head.emissive.set(headHex)
     car.head.emissiveIntensity = 0.4 + s.head * 4
@@ -658,7 +675,9 @@ function Car({ build: b, doors, revving, dark }) {
       glowRef.current.material.opacity = s.glow
       glowRef.current.visible = s.glow > 0.01
     }
+    if (glowRef.current) glowRef.current.scale.set(s.sx, s.sz, 1)
     if (beams.current) {
+      beams.current.position.z = 3.9 * s.sz
       beams.current.material.opacity = s.head * (dark ? 0.22 : 0.1)
       beams.current.visible = s.head > 0.01
     }
@@ -704,7 +723,7 @@ function Car({ build: b, doors, revving, dark }) {
         <planeGeometry args={[3.2, 5.6]} />
         <meshBasicMaterial map={glow} color={b.glowColour} transparent opacity={0} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
       </mesh>
-      {b.underglow && [-1, 1].map((s) => <pointLight key={s} position={[s * 0.7, 0.08, 0.2]} color={b.glowColour} intensity={3} distance={2.6} />)}
+      {b.underglow && [-1, 1].map((s) => <pointLight key={s} position={[s * 0.7 * target.sx, 0.08, 0.2]} color={b.glowColour} intensity={3} distance={2.6} />)}
     </group>
   )
 }
@@ -763,7 +782,7 @@ export const VIEWS = {
   interior: { pos: [0, 1.0, 0.3], target: [0, 0.82, 1.3], inside: true },
 }
 
-function Rig({ view, viewTick, autoRotate, theme }) {
+function Rig({ view, viewTick, autoRotate, theme, body }) {
   const ref = useRef()
   const { size, camera } = useThree()
   const idle = useRef(0)
@@ -775,6 +794,9 @@ function Rig({ view, viewTick, autoRotate, theme }) {
     const fit = THREE.MathUtils.clamp(1.45 / (size.width / size.height), 1, 1.8)
     let pos = new THREE.Vector3(...v.pos)
     const tgt = new THREE.Vector3(...v.target)
+    // the body is scaled for other body types: keep the cabin camera in the driver's seat
+    const sh = shapeOf(body)
+    if (v.inside) [pos, tgt].forEach((p) => p.set(p.x * sh.sx, p.y * sh.sy + sh.dy, p.z * sh.sz))
     if (v.inside) {
       // look around from the driver's seat: orbit a point a few cm ahead of the eyes
       const dir = tgt.clone().sub(pos).normalize()
@@ -795,7 +817,7 @@ function Rig({ view, viewTick, autoRotate, theme }) {
     camera.updateProjectionMatrix()
     c.setLookAt(pos.x, pos.y, pos.z, tgt.x, tgt.y, tgt.z, true)
     idle.current = 0
-  }, [view, viewTick, size.width, size.height])
+  }, [view, viewTick, size.width, size.height, VIEWS[view]?.inside && body])
   useFrame((_, dt) => {
     const c = ref.current
     if (!c) return
@@ -835,7 +857,7 @@ export default function Garage({ build, view, viewTick, doors, revving, theme, a
       </Suspense>
       <ContactShadows position={[0, 0.002, 0.24]} scale={[5, 7]} opacity={dark ? 0.85 : 0.6} blur={2.4} far={1.6} resolution={512} color="#000" />
       <Floor theme={theme} />
-      <Rig view={view} viewTick={viewTick} autoRotate={autoRotate} theme={theme} />
+      <Rig view={view} viewTick={viewTick} autoRotate={autoRotate} theme={theme} body={build.car?.body} />
       <EffectComposer multisampling={4}>
         <Bloom mipmapBlur luminanceThreshold={1} luminanceSmoothing={0.2} intensity={0.55} />
         <ToneMapping mode={ToneMappingMode.AGX} />

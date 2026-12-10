@@ -1,3 +1,5 @@
+import { priceFor } from './content'
+
 // Every option in the build studio, with its price (₹, incl. GST, fitted). Demo prices.
 
 export const PAINTS = [
@@ -20,14 +22,15 @@ export const FINISHES = [
   { id: 'satin', name: 'Satin', price: 24000, note: 'Soft, low sheen' },
   { id: 'matte', name: 'Matte', price: 28000, note: 'Flat, no reflections' },
 ]
-export const PAINT_PRICE = 85000 // full-body wrap / respray in a new colour
+export const PAINT_PRICE = 75000 // full-body wrap / respray in a new colour, hatchback
 export const CUSTOM_PAINT_PRICE = 12000 // extra for a custom-mixed shade
 
 export const COATINGS = [
   { id: 'none', name: 'No coating', price: 0, gloss: 0 },
-  { id: 'ceramic2', name: 'Ceramic, 2 yr', price: 29999, gloss: 0.7 },
-  { id: 'ceramic5', name: 'Ceramic, 5 yr', price: 53999, gloss: 0.9 },
-  { id: 'graphene7', name: 'Graphene, 7 yr', price: 77999, gloss: 1 },
+  // hatchback prices, same as the packages; scaled for sedans and SUVs
+  { id: 'ceramic2', name: 'Ceramic, 2 yr', price: 24999, gloss: 0.7 },
+  { id: 'ceramic5', name: 'Ceramic, 5 yr', price: 44999, gloss: 0.9 },
+  { id: 'graphene7', name: 'Graphene, 7 yr', price: 64999, gloss: 1 },
 ]
 
 export const ACCENTS = [
@@ -123,6 +126,7 @@ export const EXHAUSTS = [
 ]
 
 export const DEFAULT_BUILD = {
+  car: { brand: '', model: '', body: 'c' }, // '' = our concept car
   paint: '#9b0f14',
   paintId: 'rosso',
   finish: 'metallic',
@@ -158,12 +162,14 @@ export const DEFAULT_BUILD = {
 const find = (list, id) => list.find((x) => x.id === id)
 
 // Line items for the summary. Only what differs from a bare car costs money.
-export function lineItems(b) {
+// Paint, coating and window film scale with the car's size (hatch / sedan / SUV).
+export function lineItems(b, size = 'sedan') {
+  const sized = (p) => (p ? priceFor(p, size) : 0)
   const items = []
   const custom = !PAINTS.some((p) => p.hex === b.paint)
-  items.push({ k: 'Paint', v: `${custom ? 'Custom shade' : find(PAINTS, b.paintId)?.name ?? 'Custom'} · ${find(FINISHES, b.finish).name}`, p: PAINT_PRICE + find(FINISHES, b.finish).price + (custom ? CUSTOM_PAINT_PRICE : 0) })
+  items.push({ k: 'Paint', v: `${custom ? 'Custom shade' : find(PAINTS, b.paintId)?.name ?? 'Custom'} · ${find(FINISHES, b.finish).name}`, p: sized(PAINT_PRICE + find(FINISHES, b.finish).price) + (custom ? CUSTOM_PAINT_PRICE : 0) })
   const c = find(COATINGS, b.coating)
-  if (c.price) items.push({ k: 'Coating', v: c.name, p: c.price })
+  if (c.price) items.push({ k: 'Coating', v: c.name, p: sized(c.price) })
   const a = find(ACCENTS, b.accent)
   if (a.price) items.push({ k: 'Roof & trims', v: a.name, p: a.price })
   b.stickers.forEach((s) => {
@@ -180,7 +186,7 @@ export function lineItems(b) {
     items.push({ k: 'Fitting', v: ft.name, p: ft.price })
   })
   const t = find(TINTS, b.tint)
-  if (t.price) items.push({ k: 'Window film', v: t.name, p: t.price })
+  if (t.price) items.push({ k: 'Window film', v: t.name, p: sized(t.price) })
   const s = find(SEATS, b.seats)
   if (s.price) items.push({ k: 'Interior', v: `${s.name} upholstery`, p: s.price })
   if (b.ambient) items.push({ k: 'Interior', v: 'Ambient lighting', p: AMBIENT_PRICE })
@@ -200,5 +206,5 @@ export function lineItems(b) {
   if (e.price) items.push({ k: 'Silencer', v: e.name, p: e.price })
   return items
 }
-export const total = (b) => lineItems(b).reduce((s, i) => s + i.p, 0)
+export const total = (b, size) => lineItems(b, size).reduce((s, i) => s + i.p, 0)
 export { find }

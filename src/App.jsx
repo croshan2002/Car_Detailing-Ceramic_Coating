@@ -37,7 +37,7 @@ export default function App() {
     <>
       <Nav onToggleTheme={toggleTheme} theme={mounted ? theme : null} />
       <main id="main">
-        <Studio theme={theme} mounted={mounted} />
+        <Studio theme={theme} mounted={mounted} size={size} setSize={setSize} />
         <Packages size={size} setSize={setSize} />
         <Visit />
         <Faq />
